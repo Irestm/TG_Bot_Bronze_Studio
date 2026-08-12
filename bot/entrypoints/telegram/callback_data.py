@@ -34,7 +34,7 @@ class FaqCallback(CallbackData, prefix="faq"):
 
 
 class AdminMenuCallback(CallbackData, prefix="adm_menu"):
-    """action: stats | list | broadcast | slots | tools | menu_builder | users | back"""
+    """action: stats | list | broadcast | slots | tools | menu_builder | users | nabve | back"""
 
     action: str
 
@@ -124,6 +124,29 @@ class AdminBanCallback(CallbackData, prefix="adm_ban"):
     action: str
     user_id: int
     context: str = "notify"
+
+
+class NabveMenuCallback(CallbackData, prefix="nabve_menu"):
+    """action: status | ask | plugins | back"""
+
+    action: str
+
+
+class NabvePluginCallback(CallbackData, prefix="nabve_plugin"):
+    """action: show_code | approve | reject"""
+
+    action: str
+    suggestion_id: int
+
+
+class NabveConfirmCallback(CallbackData, prefix="nabve_confirm"):
+    """Answers a NABVE1 "confirmation_required" reply from ask(). approved
+    is a plain 0/1 int, not bool — aiogram's CallbackData packs fields into
+    a short "prefix:field1:field2" string, and a stray ":" or non-primitive
+    type there breaks the round trip."""
+
+    token: str
+    approved: int
 
 
 class HistoryCallback(CallbackData, prefix="history"):

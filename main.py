@@ -19,6 +19,7 @@ from bot.entrypoints.telegram import (
     history,
     individual,
     menu_builder,
+    nabve,
     order,
     tariffs,
     texts,
@@ -50,6 +51,12 @@ async def main() -> None:
     admin.register_handlers(admin.router, use_cases, admin_ids)
     admin_tools.register_handlers(admin_tools.router, use_cases, admin_ids)
     menu_builder.register_handlers(menu_builder.router, use_cases, admin_ids)
+    # Only registered when NABVE_BASE_URL/NABVE_API_TOKEN are both set (see
+    # bot/bootstrap.py — nabve_client is None otherwise) — an unconfigured
+    # "🤖 NABVE" button with no handler behind it would be worse than no
+    # button at all.
+    if use_cases.nabve_client is not None:
+        nabve.register_handlers(nabve.router, use_cases, admin_ids)
 
     logger.info("Loading Whisper model (%s)...", settings.whisper_model_size)
     transcription_service = TranscriptionService(settings.whisper_model_size)
@@ -62,7 +69,7 @@ async def main() -> None:
 
     dp = Dispatcher(storage=MemoryStorage())
     dp.update.outer_middleware(TouchUserMiddleware(use_cases.register_user))
-    routers = (
+    routers = [
         handlers.router,
         tariffs.router,
         individual.router,
@@ -74,9 +81,13 @@ async def main() -> None:
         admin.router,
         admin_tools.router,
         menu_builder.router,
+    ]
+    if use_cases.nabve_client is not None:
+        routers.append(nabve.router)
+    routers += [
         voice.router,  # after every FSM-state router, so a voice sent mid-flow still hits that flow's own handling
         fallback.router,  # must stay last: catches any plain text no earlier router claimed
-    )
+    ]
     for router in routers:
         dp.include_router(router)
 

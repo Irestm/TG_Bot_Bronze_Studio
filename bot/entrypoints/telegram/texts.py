@@ -4,9 +4,11 @@ place a copywriter needs to touch. parse_mode is HTML everywhere."""
 
 from __future__ import annotations
 
+import html
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from bot.adapters.nabve_client import NabveReply, NabveStatus, PluginSuggestion
 from bot.domain.entities import ContactMessage, MenuButton, MenuGroup, Order, OrderStatus, Tariff, User
 from bot.service_layer.order_service import OrderStats
 from bot.service_layer.tariff_service import TariffInfo
@@ -62,6 +64,14 @@ BTN_ADMIN_BACK = "⬅️ В админ-меню"
 BTN_ADMIN_TOOLS = "🆔 Узнать ID"
 BTN_ADMIN_MENU_BUILDER = "🧩 Конструктор меню"
 BTN_ADMIN_USERS = "👥 Пользователи"
+BTN_ADMIN_NABVE = "🤖 NABVE"
+BTN_NABVE_STATUS = "📡 Статус"
+BTN_NABVE_ASK = "💬 Написать команду"
+BTN_NABVE_PLUGINS = "🧩 Ожидающие плагины"
+BTN_NABVE_APPROVE = "✅ Одобрить"
+BTN_NABVE_REJECT = "❌ Отклонить"
+BTN_NABVE_CONFIRM_YES = "✅ Да"
+BTN_NABVE_CONFIRM_NO = "❌ Отмена"
 BTN_USERS_RECENT = "🕓 Последние в боте"
 BTN_USERS_NEW = "🆕 Новые пользователи"
 BTN_USERS_FIND = "🔎 Найти по нику/номеру"
@@ -378,6 +388,15 @@ ADMIN_BROADCAST_PROMPT = "📢 Введите текст рассылки. Он 
 ADMIN_SLOTS_PROMPT = "✏️ Введите новое общее количество мест на Max (целым числом):"
 ADMIN_SLOTS_INVALID = "❌ Введите целое неотрицательное число:"
 
+NABVE_MENU_TEXT = "🤖 <b>NABVE</b>\n\nЛичный ассистент на домашнем ПК. Выберите действие 👇"
+ASK_NABVE_PROMPT = "💬 Напишите, что должен сделать NABVE (как в обычном текстовом чате с ассистентом):"
+NABVE_NOT_CONFIGURED = (
+    "⚠️ NABVE_BASE_URL/NABVE_API_TOKEN не заданы в .env — раздел недоступен."
+)
+NABVE_NO_PENDING_PLUGINS = "Пока нет плагинов, ожидающих одобрения."
+NABVE_PLUGIN_APPROVED = "✅ Плагин одобрен и включён на стороне NABVE1."
+NABVE_PLUGIN_REJECTED = "❌ Плагин отклонён и удалён."
+
 
 def admin_new_order_notification(order: Order, info: TariffInfo) -> str:
     comment = order.comment or "—"
@@ -603,3 +622,49 @@ def history_day_text(day: date, messages: list[ContactMessage]) -> str:
         for m in messages
     ]
     return f"{header}\n\n" + "\n\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# NABVE (remote-control bridge to a personal NABVE1 assistant)
+# ---------------------------------------------------------------------------
+
+
+def nabve_status_text(status: NabveStatus) -> str:
+    detail_line = f"\n{status.detail}" if status.detail else ""
+    return f"📡 <b>Статус NABVE1</b>\n\nСостояние: <b>{status.state}</b>{detail_line}"
+
+
+def nabve_reply_text(reply: NabveReply) -> str:
+    return reply.text
+
+
+def nabve_unreachable_text(error: str) -> str:
+    return f"⚠️ Не удалось связаться с NABVE1.\n\n<code>{html.escape(error)}</code>"
+
+
+def nabve_plugin_list_text(suggestions: list[PluginSuggestion]) -> str:
+    if not suggestions:
+        return f"🧩 <b>Ожидающие плагины</b>\n\n{NABVE_NO_PENDING_PLUGINS}"
+    lines = [
+        f"• <b>{s.plugin_name or 'без имени'}</b> — {s.description}"
+        + (" ⚠️" if s.requires_manual_review else "")
+        for s in suggestions
+    ]
+    return "🧩 <b>Ожидающие плагины</b>\n\n" + "\n".join(lines)
+
+
+def nabve_plugin_card_text(suggestion: PluginSuggestion) -> str:
+    review_note = (
+        "\n\n⚠️ Сработали проверки безопасности при генерации — посмотрите код внимательно."
+        if suggestion.requires_manual_review
+        else ""
+    )
+    flags = f"\nФлаги: {', '.join(suggestion.safety_flags)}" if suggestion.safety_flags else ""
+    return (
+        f"🧩 <b>{suggestion.plugin_name or 'без имени'}</b>\n\n"
+        f"{suggestion.description}{flags}{review_note}"
+    )
+
+
+def nabve_plugin_code_text(code: str) -> str:
+    return f"<pre>{html.escape(code)}</pre>"

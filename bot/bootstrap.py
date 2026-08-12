@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from bot.adapters.nabve_client import NabveClient
 from bot.adapters.orm import start_mappers
 from bot.config import Settings
 from bot.service_layer.history_service import HistoryService
@@ -41,6 +42,12 @@ class UseCases:
     payment_service: PaymentServiceInterface
     menu_service: MenuService
     history_service: HistoryService
+    # None when NABVE_BASE_URL/NABVE_API_TOKEN aren't set (see bot/config.py's
+    # Settings.nabve_configured) — entrypoints/telegram/nabve.py's router
+    # simply isn't registered in that case (see main.py), so nothing ever
+    # reads this field as None in practice, but it's Optional rather than a
+    # dummy client so a misconfiguration can't silently pretend to work.
+    nabve_client: NabveClient | None
 
 
 def bootstrap(settings: Settings) -> UseCases:
@@ -72,4 +79,7 @@ def bootstrap(settings: Settings) -> UseCases:
         payment_service=PaymentService(uow_factory),
         menu_service=MenuService(uow_factory),
         history_service=HistoryService(uow_factory),
+        nabve_client=NabveClient(settings.nabve_base_url, settings.nabve_api_token)
+        if settings.nabve_configured
+        else None,
     )

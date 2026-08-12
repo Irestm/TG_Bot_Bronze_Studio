@@ -34,10 +34,17 @@ def register_handlers(router: Router, use_cases: UseCases, admin_ids: list[int])
     router.message.filter(F.from_user.id.in_(admin_ids))
     router.callback_query.filter(F.from_user.id.in_(admin_ids))
 
+    # Whether to show the "🤖 NABVE" button at all — see
+    # keyboards.admin_menu_keyboard's own docstring for why an unconfigured
+    # NabveClient means no button, not a dead tap.
+    nabve_enabled = use_cases.nabve_client is not None
+
     @router.message(Command("admin"))
     async def cmd_admin(message: Message, state: FSMContext) -> None:
         await state.clear()
-        await message.answer(texts.ADMIN_MENU_TEXT, reply_markup=keyboards.admin_menu_keyboard(), parse_mode="HTML")
+        await message.answer(
+            texts.ADMIN_MENU_TEXT, reply_markup=keyboards.admin_menu_keyboard(nabve_enabled), parse_mode="HTML"
+        )
 
     @router.message(Command("myid"))
     async def cmd_myid(message: Message) -> None:
@@ -47,7 +54,7 @@ def register_handlers(router: Router, use_cases: UseCases, admin_ids: list[int])
     @router.callback_query(AdminMenuCallback.filter(F.action == "back"))
     async def back_to_admin_menu(callback: CallbackQuery, state: FSMContext) -> None:
         await state.clear()
-        await render(callback, texts.ADMIN_MENU_TEXT, keyboards.admin_menu_keyboard())
+        await render(callback, texts.ADMIN_MENU_TEXT, keyboards.admin_menu_keyboard(nabve_enabled))
         await callback.answer()
 
     # -- Stats ----------------------------------------------------------
@@ -126,7 +133,9 @@ def register_handlers(router: Router, use_cases: UseCases, admin_ids: list[int])
             except TelegramAPIError:
                 logger.warning("Failed to broadcast to user %s", user.telegram_id)
         await message.answer(texts.admin_broadcast_result_text(sent, len(users)))
-        await message.answer(texts.ADMIN_MENU_TEXT, reply_markup=keyboards.admin_menu_keyboard(), parse_mode="HTML")
+        await message.answer(
+            texts.ADMIN_MENU_TEXT, reply_markup=keyboards.admin_menu_keyboard(nabve_enabled), parse_mode="HTML"
+        )
 
     # -- Max seats management ----------------------------------------------
 
@@ -157,7 +166,9 @@ def register_handlers(router: Router, use_cases: UseCases, admin_ids: list[int])
         await use_cases.tariff_service.set_max_tariff_total(total)
         await state.clear()
         await message.answer(texts.admin_slots_updated_text(total))
-        await message.answer(texts.ADMIN_MENU_TEXT, reply_markup=keyboards.admin_menu_keyboard(), parse_mode="HTML")
+        await message.answer(
+            texts.ADMIN_MENU_TEXT, reply_markup=keyboards.admin_menu_keyboard(nabve_enabled), parse_mode="HTML"
+        )
 
     # -- Users: metrics, recent/new lists, lookup by username/phone -------
 

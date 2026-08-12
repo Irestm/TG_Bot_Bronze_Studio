@@ -19,6 +19,7 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from bot.adapters.nabve_client import PluginSuggestion
 from bot.domain.entities import MenuButton, MenuGroup, Order, Tariff, User
 from bot.entrypoints.telegram import texts
 from bot.entrypoints.telegram.callback_data import (
@@ -36,6 +37,9 @@ from bot.entrypoints.telegram.callback_data import (
     MenuCallback,
     MenuButtonCallback,
     MenuGroupCallback,
+    NabveConfirmCallback,
+    NabveMenuCallback,
+    NabvePluginCallback,
     OrderCallback,
     TariffCallback,
     VoiceCallback,
@@ -184,7 +188,12 @@ def faq_answer_keyboard() -> InlineKeyboardMarkup:
 # ---------------------------------------------------------------------------
 
 
-def admin_menu_keyboard() -> InlineKeyboardMarkup:
+def admin_menu_keyboard(nabve_enabled: bool = False) -> InlineKeyboardMarkup:
+    """nabve_enabled controls whether the "🤖 NABVE" button even appears —
+    when NABVE_BASE_URL/NABVE_API_TOKEN aren't set (see
+    bot/bootstrap.py::UseCases.nabve_client), entrypoints/telegram/nabve.py's
+    router isn't registered at all (see main.py), so showing the button
+    anyway would be a dead tap with no handler behind it."""
     builder = InlineKeyboardBuilder()
     builder.button(text=texts.BTN_ADMIN_STATS, callback_data=AdminMenuCallback(action="stats"))
     builder.button(text=texts.BTN_ADMIN_LIST, callback_data=AdminMenuCallback(action="list"))
@@ -193,6 +202,8 @@ def admin_menu_keyboard() -> InlineKeyboardMarkup:
     builder.button(text=texts.BTN_ADMIN_TOOLS, callback_data=AdminMenuCallback(action="tools"))
     builder.button(text=texts.BTN_ADMIN_MENU_BUILDER, callback_data=AdminMenuCallback(action="menu_builder"))
     builder.button(text=texts.BTN_ADMIN_USERS, callback_data=AdminMenuCallback(action="users"))
+    if nabve_enabled:
+        builder.button(text=texts.BTN_ADMIN_NABVE, callback_data=AdminMenuCallback(action="nabve"))
     builder.adjust(1)
     return builder.as_markup()
 
@@ -423,5 +434,57 @@ def history_keyboard(day: date, has_earlier: bool) -> InlineKeyboardMarkup:
     if has_earlier:
         builder.button(text=texts.BTN_HISTORY_EARLIER, callback_data=HistoryCallback(action="earlier", day=day.isoformat()))
     builder.button(text=texts.BTN_BACK_MAIN, callback_data=MenuCallback(action="main"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+# -- NABVE (remote-control bridge to a personal NABVE1 assistant) ----------
+
+
+def nabve_menu_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_NABVE_STATUS, callback_data=NabveMenuCallback(action="status"))
+    builder.button(text=texts.BTN_NABVE_ASK, callback_data=NabveMenuCallback(action="ask"))
+    builder.button(text=texts.BTN_NABVE_PLUGINS, callback_data=NabveMenuCallback(action="plugins"))
+    builder.button(text=texts.BTN_ADMIN_BACK, callback_data=AdminMenuCallback(action="back"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def nabve_back_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_BACK_MAIN, callback_data=AdminMenuCallback(action="nabve"))
+    return builder.as_markup()
+
+
+def nabve_plugin_list_keyboard(suggestions: list[PluginSuggestion]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for suggestion in suggestions:
+        label = suggestion.plugin_name or suggestion.description[:40]
+        builder.button(
+            text=f"🧩 {label}", callback_data=NabvePluginCallback(action="show_code", suggestion_id=suggestion.id)
+        )
+    builder.button(text=texts.BTN_ADMIN_BACK, callback_data=AdminMenuCallback(action="nabve"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def nabve_plugin_card_keyboard(suggestion_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=texts.BTN_NABVE_APPROVE, callback_data=NabvePluginCallback(action="approve", suggestion_id=suggestion_id)
+    )
+    builder.button(
+        text=texts.BTN_NABVE_REJECT, callback_data=NabvePluginCallback(action="reject", suggestion_id=suggestion_id)
+    )
+    builder.button(text=texts.BTN_ADMIN_BACK, callback_data=NabveMenuCallback(action="plugins"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def nabve_confirm_keyboard(token: str) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_NABVE_CONFIRM_YES, callback_data=NabveConfirmCallback(token=token, approved=1))
+    builder.button(text=texts.BTN_NABVE_CONFIRM_NO, callback_data=NabveConfirmCallback(token=token, approved=0))
     builder.adjust(1)
     return builder.as_markup()

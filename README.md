@@ -15,6 +15,7 @@ bot/
   adapters/
     repository.py     Abstract repositories + InMemory and SqlAlchemy implementations
     orm.py             SQLAlchemy Core tables + imperative mapping onto the domain dataclasses
+    nabve_client.py     HTTP adapter to a personal NABVE1 assistant instance (see NABVE below)
   service_layer/
     unit_of_work.py    AbstractUnitOfWork, InMemoryUnitOfWork, SqlAlchemyUnitOfWork
     use_cases.py        RegisterUser / GetUser / ListUsers (existing "users" module, reused)
@@ -22,6 +23,8 @@ bot/
     order_service.py    create/list/confirm/reject orders, stats
     payment_service.py  PaymentServiceInterface + manual-payment stub (see Payments below)
     menu_service.py      CRUD for the admin-built menu (groups -> buttons -> content), see Menu builder below
+    transcription_service.py  faster-whisper wrapper for voice messages, see Voice messages below
+    summarization_service.py   rut5_base_sum_gazeta wrapper, see Voice messages below
   entrypoints/telegram/
     handlers.py         /start, /help, main menu, "about" (existing "core" router, extended)
     tariffs.py           tariff list + Base/Pro/Max cards
@@ -33,12 +36,15 @@ bot/
     admin_tools.py             admin-only: reply with the file_id of any sticker/photo/video sent
     menu_builder.py             admin-only: in-bot constructor for menu_groups/buttons/content
     custom_menu.py               public: renders the groups/buttons the admin built
+    nabve.py                      admin-only: "🤖 NABVE" — status/free-text command bridge/plugin
+                                   approval for a personal NABVE1 assistant instance, see NABVE below
     keyboards.py              one inline-keyboard builder function per screen
     texts.py                   every user-facing string (HTML formatted) — handlers never hardcode text
     callback_data.py            aiogram CallbackData factories (typed callback_data, no raw strings)
     states/order_states.py       OrderStates
     states/admin_states.py        BroadcastStates, SlotsStates
     states/menu_builder_states.py  MenuBuilderStates, MediaIdStates
+    states/nabve_states.py         AskNabveStates
     render.py                      edit-in-place helper (handles the photo-message edge case)
   bootstrap.py         wires the SQLAlchemy engine/session + all services (the one place that
                         knows about concrete implementations)
@@ -120,6 +126,43 @@ webhook. See the `# TODO` in `bot/service_layer/payment_service.py` for where
 a real gateway (ЮKassa / Stripe / crypto) plugs in: only `PaymentService`
 changes, `PaymentServiceInterface` and every caller stay the same.
 
+## Voice messages (transcription + "📝 Кратко" summarization)
+
+Any voice message sent to the bot (or a reply to one, tagging the bot in a
+group) gets transcribed via `TranscriptionService` (faster-whisper, `ru`
+forced, CPU int8). The transcript reply carries a "📝 Кратко" button, which
+sends it through `SummarizationService` — a small Russian abstractive
+summarization model, [`rut5_base_sum_gazeta`](https://huggingface.co/IlyaGusev/rut5_base_sum_gazeta).
+
+That model's own input window is small (~550-600 tokens), so a long
+transcript is summarized in map-reduce fashion: split into chunks small
+enough to fit, each chunk summarized independently, then the combined
+chunk-summaries are summarized again — recursively, until the result is
+short enough to be the final answer.
+
+**Fixed:** the chunk-splitting only ever split on sentence-ending
+punctuation (`.`/`!`/`?`). Real speech transcribed by Whisper often has long
+stretches with few or no such marks — someone talking without a clear pause
+reads as one giant "sentence" to that splitter. That single oversized piece
+then went to the model as one chunk, and the model call's own
+`truncation=True` (a necessary safety net against feeding it more than its
+window can hold) silently cut it down to the token budget — meaning
+whatever came after roughly the first ~550 tokens of an unpunctuated
+transcript was **discarded before the model ever saw it**, not summarized.
+The visible symptom was a "summary" that read like the message had simply
+been cut off partway through, because for a long enough voice message, that
+is literally what was happening.
+
+The fix (`SummarizationService._split_oversized_sentence`) additionally
+splits any single sentence-shaped piece that's still over the token budget
+on its own, on whitespace, so every chunk handed to the model is guaranteed
+to fit — the map-reduce pass now actually covers the whole transcript
+regardless of how (or whether) it's punctuated. See
+`tests/test_summarization_service.py` for the regression coverage (an
+unpunctuated, artificially long transcript that must come out split into
+multiple in-budget chunks, and a marker placed near the end of one that must
+survive into the summarization input).
+
 ## Menu builder (admin panel → 🧩 Конструктор меню)
 
 Lets any admin in `ADMIN_IDS` add/edit/delete custom buttons appended to the
@@ -142,6 +185,37 @@ user when they tap it — text items are HTML, so links work).
 Only one button action exists today (`ButtonActionType.TEXT` — show the
 composed content); `bot/domain/entities.py` documents where to add a new
 action type without touching `MenuButton` itself.
+
+## NABVE (admin panel → 🤖 NABVE)
+
+Optional remote-control bridge to a personal NABVE1 voice-assistant instance
+running on a home PC, over [Tailscale](https://tailscale.com/) (a private
+mesh VPN — this bot usually runs on a VPS, which can't otherwise reach a
+LAN-only home machine).
+Set `NABVE_BASE_URL` (the assistant machine's tailscale IP, e.g.
+`http://100.x.x.x:8756` — get it with `tailscale ip -4` on that machine) and
+`NABVE_API_TOKEN` (NABVE1's `data/api_token.txt`) in `.env`; the "🤖 NABVE"
+button simply doesn't appear in the admin menu when either is unset (see
+`bot/config.py::Settings.nabve_configured`).
+
+- 📡 Статус — NABVE1's current voice-loop state.
+- 💬 Написать команду — free text goes through NABVE1's own
+  interpret → AI-router → dispatch pipeline (the same one its desktop app
+  uses), including composite multi-step commands. A response requiring
+  confirmation (a `dangerous=True` command, e.g. "выключи компьютер") shows
+  Да/Отмена buttons instead of running immediately.
+- 🧩 Ожидающие плагины — NABVE1's `plugin_agent` module generates small
+  plugins from repeated voice questions it doesn't have a command for;
+  candidates awaiting review show up here with their generated code, to
+  approve or reject without being at the PC. A push notification for a new
+  candidate arrives automatically if NABVE1's own
+  `TELEGRAM_NOTIFY_BOT_TOKEN`/`TELEGRAM_NOTIFY_CHAT_ID` are set to this same
+  bot's token and your Telegram id.
+
+All calls go through `bot/adapters/nabve_client.py::NabveClient` — the only
+place that knows NABVE1's HTTP API shape (see that repo's `core/main.py`).
+Same `X-Assistant-Token` header NABVE1's own desktop frontend sends; no
+per-route scoping on that side, so this client doesn't need one either.
 
 ## Adding a new feature
 

@@ -36,23 +36,59 @@ class SummarizationService:
 
     def _summarize_chunk_sync(self, text: str) -> str:
         inputs = self._tokenizer(text, return_tensors="pt", max_length=self._MAX_INPUT_TOKENS, truncation=True)
-        output_ids = self._model.generate(**inputs, max_length=150, num_beams=4, no_repeat_ngram_size=3)
+        output_ids = self._model.generate(**inputs, max_length=200, num_beams=5, no_repeat_ngram_size=4)
         return self._tokenizer.decode(output_ids[0], skip_special_tokens=True)
+
+    def _split_oversized_sentence(self, sentence: str) -> list[str]:
+        """A "sentence" here just means whatever _SENTENCE_SPLIT found
+        between two `.!?` — a long run-on with few or no sentence-ending
+        punctuation (routine for a raw ASR transcript of someone talking
+        without clear pauses) can easily be longer than
+        `_CHUNK_TARGET_TOKENS` on its own. Without this, that one oversized
+        "sentence" used to become its own chunk untouched, and
+        _summarize_chunk_sync's `truncation=True` would then silently drop
+        everything past `_MAX_INPUT_TOKENS` before the model ever saw it —
+        which is exactly what read as "just cuts off the text" instead of
+        summarizing it. Splitting on whitespace instead keeps every piece
+        within budget, so the map-reduce in _summarize_sync actually covers
+        the whole thing."""
+        if self._token_count(sentence) <= self._CHUNK_TARGET_TOKENS:
+            return [sentence]
+
+        words = sentence.split()
+        pieces: list[str] = []
+        current: list[str] = []
+        current_tokens = 0
+        for word in words:
+            word_tokens = self._token_count(word)
+            if current and current_tokens + word_tokens > self._CHUNK_TARGET_TOKENS:
+                pieces.append(" ".join(current))
+                current, current_tokens = [], 0
+            current.append(word)
+            current_tokens += word_tokens
+        if current:
+            pieces.append(" ".join(current))
+        return pieces or [sentence]
 
     def _split_into_chunks(self, text: str) -> list[str]:
         """Groups whole sentences into chunks up to `_CHUNK_TARGET_TOKENS`
-        each, so a chunk boundary never lands mid-sentence."""
+        each, so a chunk boundary never lands mid-sentence — any individual
+        sentence longer than that budget is itself pre-split first (see
+        _split_oversized_sentence), so every chunk this returns is
+        guaranteed to fit the model's input window on its own."""
         sentences = [s for s in _SENTENCE_SPLIT.split(text.strip()) if s]
+        pieces = [piece for sentence in sentences for piece in self._split_oversized_sentence(sentence)]
+
         chunks: list[str] = []
         current: list[str] = []
         current_tokens = 0
-        for sentence in sentences:
-            sentence_tokens = self._token_count(sentence)
-            if current and current_tokens + sentence_tokens > self._CHUNK_TARGET_TOKENS:
+        for piece in pieces:
+            piece_tokens = self._token_count(piece)
+            if current and current_tokens + piece_tokens > self._CHUNK_TARGET_TOKENS:
                 chunks.append(" ".join(current))
                 current, current_tokens = [], 0
-            current.append(sentence)
-            current_tokens += sentence_tokens
+            current.append(piece)
+            current_tokens += piece_tokens
         if current:
             chunks.append(" ".join(current))
         return chunks or [text]
@@ -63,8 +99,12 @@ class SummarizationService:
 
         chunks = self._split_into_chunks(text)
         if len(chunks) == 1:
-            # A single sentence longer than the budget on its own — the
-            # model call below truncates it rather than looping forever.
+            # Only reachable now if a single "word" (no whitespace at all —
+            # e.g. one long URL/hash) alone exceeds the budget; an actual
+            # spoken-language transcript always has word boundaries, so this
+            # is a last-resort safety net against an infinite recursion
+            # below, not the common case _split_oversized_sentence exists
+            # to fix.
             return self._summarize_chunk_sync(chunks[0])
 
         combined = " ".join(self._summarize_chunk_sync(chunk) for chunk in chunks)

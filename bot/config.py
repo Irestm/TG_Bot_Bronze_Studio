@@ -22,7 +22,17 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
+    # Optional remote-control bridge to a personal NABVE1 assistant instance
+    # over Tailscale (see bot/adapters/nabve_client.py). Empty by default —
+    # the "🤖 NABVE" admin menu just doesn't register when either is unset.
+    nabve_base_url: str = ""
+    nabve_api_token: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False)
+
+    @property
+    def nabve_configured(self) -> bool:
+        return bool(self.nabve_base_url and self.nabve_api_token)
 
     @property
     def database_url(self) -> str:
