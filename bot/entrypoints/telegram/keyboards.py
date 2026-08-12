@@ -20,7 +20,7 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.adapters.nabve_client import PluginSuggestion
-from bot.domain.entities import MenuButton, MenuGroup, Order, Tariff, User
+from bot.domain.entities import MenuButton, MenuGroup, Order, PasswordEntry, Tariff, User
 from bot.entrypoints.telegram import texts
 from bot.entrypoints.telegram.callback_data import (
     AdminBanCallback,
@@ -41,6 +41,8 @@ from bot.entrypoints.telegram.callback_data import (
     NabveMenuCallback,
     NabvePluginCallback,
     OrderCallback,
+    PasswordEntryCallback,
+    PasswordManagerCallback,
     TariffCallback,
     VoiceCallback,
 )
@@ -58,6 +60,7 @@ def main_menu_keyboard(groups: list[MenuGroup] | None = None, show_history: bool
     builder.button(text=texts.BTN_FAQ, callback_data=MenuCallback(action="faq"))
     builder.button(text=texts.BTN_CONTACT, callback_data=MenuCallback(action="contact"))
     builder.button(text=texts.BTN_ABOUT, callback_data=MenuCallback(action="about"))
+    builder.button(text=texts.BTN_PASSWORDS, callback_data=MenuCallback(action="passwords"))
     if show_history:
         builder.button(text=texts.BTN_HISTORY, callback_data=MenuCallback(action="history"))
     for group in groups or []:
@@ -486,5 +489,47 @@ def nabve_confirm_keyboard(token: str) -> InlineKeyboardMarkup:
     builder = InlineKeyboardBuilder()
     builder.button(text=texts.BTN_NABVE_CONFIRM_YES, callback_data=NabveConfirmCallback(token=token, approved=1))
     builder.button(text=texts.BTN_NABVE_CONFIRM_NO, callback_data=NabveConfirmCallback(token=token, approved=0))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+# -- Password manager --------------------------------------------------
+
+
+def password_manager_unlocked_keyboard() -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_PASSWORDS_ADD, callback_data=PasswordManagerCallback(action="add"))
+    builder.button(text=texts.BTN_PASSWORDS_LIST, callback_data=PasswordManagerCallback(action="list"))
+    builder.button(text=texts.BTN_BACK_MAIN, callback_data=PasswordManagerCallback(action="back"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def password_manager_back_keyboard() -> InlineKeyboardMarkup:
+    """"Back" after an add/edit confirmation — one level up, to the
+    unlocked add/list/back menu, not all the way out to the bot's main
+    menu (that's password_manager_unlocked_keyboard's own "back")."""
+    builder = InlineKeyboardBuilder()
+    builder.button(text=texts.BTN_ADMIN_BACK, callback_data=PasswordManagerCallback(action="menu"))
+    return builder.as_markup()
+
+
+def password_entry_list_keyboard(entries: list[PasswordEntry]) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    for entry in entries:
+        builder.button(
+            text=f"🔑 {entry.title}", callback_data=PasswordEntryCallback(action="show", entry_id=entry.id)
+        )
+    builder.button(text=texts.BTN_ADMIN_BACK, callback_data=PasswordManagerCallback(action="menu"))
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def password_entry_card_keyboard(entry_id: int) -> InlineKeyboardMarkup:
+    builder = InlineKeyboardBuilder()
+    builder.button(
+        text=texts.BTN_PASSWORDS_EDIT, callback_data=PasswordEntryCallback(action="edit", entry_id=entry_id)
+    )
+    builder.button(text=texts.BTN_ADMIN_BACK, callback_data=PasswordManagerCallback(action="list"))
     builder.adjust(1)
     return builder.as_markup()

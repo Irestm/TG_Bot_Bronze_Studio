@@ -2,7 +2,7 @@ from aiogram.filters.callback_data import CallbackData
 
 
 class MenuCallback(CallbackData, prefix="menu"):
-    """Navigation between static screens. action: tariffs | individual | faq | contact | about | main"""
+    """Navigation between static screens. action: tariffs | individual | faq | contact | about | passwords | main"""
 
     action: str
 
@@ -147,6 +147,25 @@ class NabveConfirmCallback(CallbackData, prefix="nabve_confirm"):
 
     token: str
     approved: int
+
+
+class PasswordManagerCallback(CallbackData, prefix="pwd_menu"):
+    """action: add | list | menu | back.
+
+    "menu" re-shows the unlocked add/list/back screen (one level up from
+    the entry list or an add/edit confirmation); "back" leaves the password
+    manager entirely, back to the bot's main menu — see
+    bot/entrypoints/telegram/password_manager.py, which also clears the
+    unlocked vault key from FSM data on that one specifically."""
+
+    action: str
+
+
+class PasswordEntryCallback(CallbackData, prefix="pwd_entry"):
+    """action: show | edit"""
+
+    action: str
+    entry_id: int
 
 
 class HistoryCallback(CallbackData, prefix="history"):

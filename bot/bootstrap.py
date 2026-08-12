@@ -10,6 +10,7 @@ from bot.config import Settings
 from bot.service_layer.history_service import HistoryService
 from bot.service_layer.menu_service import MenuService
 from bot.service_layer.order_service import OrderService
+from bot.service_layer.password_manager_service import PasswordManagerService
 from bot.service_layer.payment_service import PaymentService, PaymentServiceInterface
 from bot.service_layer.tariff_service import TariffService
 from bot.service_layer.unit_of_work import sqlalchemy_uow_factory
@@ -42,6 +43,7 @@ class UseCases:
     payment_service: PaymentServiceInterface
     menu_service: MenuService
     history_service: HistoryService
+    password_manager_service: PasswordManagerService
     # None when NABVE_BASE_URL/NABVE_API_TOKEN aren't set (see bot/config.py's
     # Settings.nabve_configured) — entrypoints/telegram/nabve.py's router
     # simply isn't registered in that case (see main.py), so nothing ever
@@ -79,6 +81,7 @@ def bootstrap(settings: Settings) -> UseCases:
         payment_service=PaymentService(uow_factory),
         menu_service=MenuService(uow_factory),
         history_service=HistoryService(uow_factory),
+        password_manager_service=PasswordManagerService(uow_factory),
         nabve_client=NabveClient(settings.nabve_base_url, settings.nabve_api_token)
         if settings.nabve_configured
         else None,

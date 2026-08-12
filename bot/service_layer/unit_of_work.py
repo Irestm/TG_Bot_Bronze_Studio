@@ -11,6 +11,8 @@ from bot.adapters.repository import (
     AbstractMenuContentItemRepository,
     AbstractMenuGroupRepository,
     AbstractOrderRepository,
+    AbstractPasswordEntryRepository,
+    AbstractPasswordVaultRepository,
     AbstractTariffSlotRepository,
     AbstractUserRepository,
     InMemoryContactMessageRepository,
@@ -18,6 +20,8 @@ from bot.adapters.repository import (
     InMemoryMenuContentItemRepository,
     InMemoryMenuGroupRepository,
     InMemoryOrderRepository,
+    InMemoryPasswordEntryRepository,
+    InMemoryPasswordVaultRepository,
     InMemoryTariffSlotRepository,
     InMemoryUserRepository,
     SqlAlchemyContactMessageRepository,
@@ -25,6 +29,8 @@ from bot.adapters.repository import (
     SqlAlchemyMenuContentItemRepository,
     SqlAlchemyMenuGroupRepository,
     SqlAlchemyOrderRepository,
+    SqlAlchemyPasswordEntryRepository,
+    SqlAlchemyPasswordVaultRepository,
     SqlAlchemyTariffSlotRepository,
     SqlAlchemyUserRepository,
 )
@@ -44,6 +50,8 @@ class AbstractUnitOfWork(ABC):
     menu_buttons: AbstractMenuButtonRepository
     menu_content_items: AbstractMenuContentItemRepository
     contact_messages: AbstractContactMessageRepository
+    password_vaults: AbstractPasswordVaultRepository
+    password_entries: AbstractPasswordEntryRepository
 
     async def __aenter__(self) -> AbstractUnitOfWork:
         return self
@@ -83,6 +91,8 @@ class InMemoryUnitOfWork(AbstractUnitOfWork):
         menu_buttons: AbstractMenuButtonRepository,
         menu_content_items: AbstractMenuContentItemRepository,
         contact_messages: AbstractContactMessageRepository,
+        password_vaults: AbstractPasswordVaultRepository,
+        password_entries: AbstractPasswordEntryRepository,
     ) -> None:
         self.users = users
         self.orders = orders
@@ -91,6 +101,8 @@ class InMemoryUnitOfWork(AbstractUnitOfWork):
         self.menu_buttons = menu_buttons
         self.menu_content_items = menu_content_items
         self.contact_messages = contact_messages
+        self.password_vaults = password_vaults
+        self.password_entries = password_entries
         self.committed = False
 
     async def commit(self) -> None:
@@ -116,6 +128,8 @@ class SqlAlchemyUnitOfWork(AbstractUnitOfWork):
         self.menu_buttons = SqlAlchemyMenuButtonRepository(self._session)
         self.menu_content_items = SqlAlchemyMenuContentItemRepository(self._session)
         self.contact_messages = SqlAlchemyContactMessageRepository(self._session)
+        self.password_vaults = SqlAlchemyPasswordVaultRepository(self._session)
+        self.password_entries = SqlAlchemyPasswordEntryRepository(self._session)
         return self
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -146,6 +160,8 @@ def in_memory_uow_factory() -> UnitOfWorkFactory:
     shared_menu_buttons = InMemoryMenuButtonRepository()
     shared_menu_content_items = InMemoryMenuContentItemRepository()
     shared_contact_messages = InMemoryContactMessageRepository()
+    shared_password_vaults = InMemoryPasswordVaultRepository()
+    shared_password_entries = InMemoryPasswordEntryRepository()
     return lambda: InMemoryUnitOfWork(
         shared_users,
         shared_orders,
@@ -154,6 +170,8 @@ def in_memory_uow_factory() -> UnitOfWorkFactory:
         shared_menu_buttons,
         shared_menu_content_items,
         shared_contact_messages,
+        shared_password_vaults,
+        shared_password_entries,
     )
 
 

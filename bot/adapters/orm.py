@@ -8,7 +8,19 @@ never touches bot/domain or bot/service_layer.
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Enum, ForeignKey, Integer, MetaData, String, Table
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    MetaData,
+    String,
+    Table,
+)
 from sqlalchemy.orm import registry
 
 from bot.domain.entities import (
@@ -20,6 +32,8 @@ from bot.domain.entities import (
     MenuGroup,
     Order,
     OrderStatus,
+    PasswordEntry,
+    PasswordVault,
     SlotType,
     Tariff,
     TariffSlot,
@@ -106,6 +120,26 @@ contact_messages = Table(
     Column("created_at", DateTime(timezone=True), nullable=False, index=True),
 )
 
+password_vaults = Table(
+    "password_vaults",
+    metadata,
+    Column("telegram_id", BigInteger, primary_key=True, autoincrement=False),
+    Column("master_password_hash", String(255), nullable=False),
+    Column("key_salt", LargeBinary, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+)
+
+password_entries = Table(
+    "password_entries",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("telegram_id", BigInteger, ForeignKey("password_vaults.telegram_id"), nullable=False, index=True),
+    Column("title", String(255), nullable=False),
+    Column("encrypted_password", LargeBinary, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
 _mappers_started = False
 
 
@@ -121,4 +155,6 @@ def start_mappers() -> None:
     mapper_registry.map_imperatively(MenuButton, menu_buttons)
     mapper_registry.map_imperatively(MenuContentItem, menu_content_items)
     mapper_registry.map_imperatively(ContactMessage, contact_messages)
+    mapper_registry.map_imperatively(PasswordVault, password_vaults)
+    mapper_registry.map_imperatively(PasswordEntry, password_entries)
     _mappers_started = True

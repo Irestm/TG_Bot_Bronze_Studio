@@ -9,7 +9,16 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from bot.adapters.nabve_client import NabveReply, NabveStatus, PluginSuggestion
-from bot.domain.entities import ContactMessage, MenuButton, MenuGroup, Order, OrderStatus, Tariff, User
+from bot.domain.entities import (
+    ContactMessage,
+    MenuButton,
+    MenuGroup,
+    Order,
+    OrderStatus,
+    PasswordEntry,
+    Tariff,
+    User,
+)
 from bot.service_layer.order_service import OrderStats
 from bot.service_layer.tariff_service import TariffInfo
 
@@ -41,6 +50,10 @@ BTN_INDIVIDUAL = "👤 Индивидуальное занятие"
 BTN_FAQ = "❓ Часто задаваемые вопросы"
 BTN_CONTACT = "💬 Написать нам"
 BTN_ABOUT = "📚 О курсе"
+BTN_PASSWORDS = "🔐 Менеджер паролей"
+BTN_PASSWORDS_ADD = "➕ Добавить"
+BTN_PASSWORDS_LIST = "👀 Посмотреть существующие"
+BTN_PASSWORDS_EDIT = "✏️ Редактировать"
 BTN_HISTORY = "📜 История переписок"
 BTN_BACK_MAIN = "⬅️ Назад"
 BTN_BACK_TARIFFS = "⬅️ К тарифам"
@@ -668,3 +681,52 @@ def nabve_plugin_card_text(suggestion: PluginSuggestion) -> str:
 
 def nabve_plugin_code_text(code: str) -> str:
     return f"<pre>{html.escape(code)}</pre>"
+
+
+# ---------------------------------------------------------------------------
+# Password manager
+# ---------------------------------------------------------------------------
+
+ASK_NEW_MASTER_PASSWORD = (
+    "🔐 У вас ещё нет хранилища паролей. Придумайте мастер-пароль — он будет "
+    "нужен каждый раз, чтобы открыть менеджер паролей. Никому его не сообщайте, "
+    "восстановить забытый мастер-пароль будет невозможно."
+)
+MASTER_PASSWORD_TOO_SHORT = "❌ Слишком короткий. Введите мастер-пароль длиннее (минимум 6 символов):"
+ASK_MASTER_PASSWORD = "🔐 Введите мастер-пароль:"
+MASTER_PASSWORD_WRONG = "❌ Неверный мастер-пароль. Попробуйте ещё раз:"
+PASSWORD_MANAGER_MENU_TEXT = "🔐 <b>Менеджер паролей</b>\n\nВыберите действие 👇"
+ASK_ENTRY_TITLE = "✏️ Введите название (например: «GitHub», «Почта»):"
+ASK_ENTRY_TITLE_INVALID = "❌ Название не может быть пустым. Введите название:"
+ASK_ENTRY_SEED = (
+    "🔑 Введите что угодно (например «собака») — это просто чтобы начать, "
+    "сам пароль будет сгенерирован случайно и надёжно."
+)
+NO_SAVED_PASSWORDS = "Пока нет сохранённых паролей."
+ENTRY_NOT_FOUND = "❌ Запись не найдена."
+
+
+def entry_saved_text(title: str, password: str) -> str:
+    return (
+        f"✅ Сохранено: <b>{title}</b>\n\n"
+        f"Пароль: <code>{html.escape(password)}</code>\n\n"
+        f"Это единственный раз, когда пароль показан целиком при сохранении — "
+        f"дальше его можно посмотреть через «{BTN_PASSWORDS_LIST}»."
+    )
+
+
+def entry_updated_text(title: str, password: str) -> str:
+    return (
+        f"✅ Обновлено: <b>{title}</b>\n\n"
+        f"Новый пароль: <code>{html.escape(password)}</code>"
+    )
+
+
+def password_entry_list_text(entries: list[PasswordEntry]) -> str:
+    if not entries:
+        return f"👀 <b>Сохранённые пароли</b>\n\n{NO_SAVED_PASSWORDS}"
+    return "👀 <b>Сохранённые пароли</b>\n\nВыберите запись 👇"
+
+
+def password_entry_card_text(entry: PasswordEntry, password: str) -> str:
+    return f"🔑 <b>{entry.title}</b>\n\nПароль: <code>{html.escape(password)}</code>"

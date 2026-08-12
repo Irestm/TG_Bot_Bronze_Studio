@@ -13,6 +13,8 @@ from bot.domain.entities import (
     MenuGroup,
     Order,
     OrderStatus,
+    PasswordEntry,
+    PasswordVault,
     SlotType,
     TariffSlot,
     User,
@@ -477,3 +479,91 @@ class SqlAlchemyContactMessageRepository(AbstractContactMessageRepository):
             .limit(1)
         )
         return result.scalars().first()
+
+
+# ---------------------------------------------------------------------------
+# Password manager (per-user vault + entries) — see
+# bot/service_layer/password_manager_service.py
+# ---------------------------------------------------------------------------
+
+
+class AbstractPasswordVaultRepository(ABC):
+    @abstractmethod
+    async def add(self, vault: PasswordVault) -> None: ...
+
+    @abstractmethod
+    async def get(self, telegram_id: int) -> PasswordVault | None: ...
+
+
+class InMemoryPasswordVaultRepository(AbstractPasswordVaultRepository):
+    def __init__(self) -> None:
+        self._vaults: dict[int, PasswordVault] = {}
+
+    async def add(self, vault: PasswordVault) -> None:
+        self._vaults[vault.telegram_id] = vault
+
+    async def get(self, telegram_id: int) -> PasswordVault | None:
+        return self._vaults.get(telegram_id)
+
+
+class SqlAlchemyPasswordVaultRepository(AbstractPasswordVaultRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add(self, vault: PasswordVault) -> None:
+        self._session.add(vault)
+        await self._session.flush()
+
+    async def get(self, telegram_id: int) -> PasswordVault | None:
+        return await self._session.get(PasswordVault, telegram_id)
+
+
+class AbstractPasswordEntryRepository(ABC):
+    @abstractmethod
+    async def add(self, entry: PasswordEntry) -> None: ...
+
+    @abstractmethod
+    async def get(self, entry_id: int) -> PasswordEntry | None: ...
+
+    @abstractmethod
+    async def list_by_user(self, telegram_id: int) -> list[PasswordEntry]:
+        """Oldest first — see InMemory/SqlAlchemy implementations."""
+        ...
+
+
+class InMemoryPasswordEntryRepository(AbstractPasswordEntryRepository):
+    def __init__(self) -> None:
+        self._entries: dict[int, PasswordEntry] = {}
+        self._next_id = 1
+
+    async def add(self, entry: PasswordEntry) -> None:
+        entry.id = self._next_id
+        self._entries[entry.id] = entry
+        self._next_id += 1
+
+    async def get(self, entry_id: int) -> PasswordEntry | None:
+        return self._entries.get(entry_id)
+
+    async def list_by_user(self, telegram_id: int) -> list[PasswordEntry]:
+        entries = [e for e in self._entries.values() if e.telegram_id == telegram_id]
+        return sorted(entries, key=lambda e: e.created_at)
+
+
+class SqlAlchemyPasswordEntryRepository(AbstractPasswordEntryRepository):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def add(self, entry: PasswordEntry) -> None:
+        self._session.add(entry)
+        await self._session.flush()
+
+    async def get(self, entry_id: int) -> PasswordEntry | None:
+        return await self._session.get(PasswordEntry, entry_id)
+
+    async def list_by_user(self, telegram_id: int) -> list[PasswordEntry]:
+        result = await self._session.execute(
+            select(PasswordEntry)
+            .where(PasswordEntry.telegram_id == telegram_id)
+            .order_by(PasswordEntry.created_at)
+        )
+        return list(result.scalars().all())

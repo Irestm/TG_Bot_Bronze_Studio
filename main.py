@@ -21,6 +21,7 @@ from bot.entrypoints.telegram import (
     menu_builder,
     nabve,
     order,
+    password_manager,
     tariffs,
     texts,
     voice,
@@ -51,6 +52,7 @@ async def main() -> None:
     admin.register_handlers(admin.router, use_cases, admin_ids)
     admin_tools.register_handlers(admin_tools.router, use_cases, admin_ids)
     menu_builder.register_handlers(menu_builder.router, use_cases, admin_ids)
+    password_manager.register_handlers(password_manager.router, use_cases)
     # Only registered when NABVE_BASE_URL/NABVE_API_TOKEN are both set (see
     # bot/bootstrap.py — nabve_client is None otherwise) — an unconfigured
     # "🤖 NABVE" button with no handler behind it would be worse than no
@@ -81,6 +83,7 @@ async def main() -> None:
         admin.router,
         admin_tools.router,
         menu_builder.router,
+        password_manager.router,
     ]
     if use_cases.nabve_client is not None:
         routers.append(nabve.router)
@@ -97,6 +100,7 @@ async def main() -> None:
     # itself already rejects non-admins.
     default_commands = [
         BotCommand(command="start", description="Начать / главное меню"),
+        BotCommand(command="passwords", description="Менеджер паролей"),
         BotCommand(command="delit", description="Очистить чат с ботом"),
     ]
     await bot.set_my_commands(default_commands, scope=BotCommandScopeDefault())

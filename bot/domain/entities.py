@@ -156,3 +156,35 @@ class ContactMessage:
     from_admin: bool = False
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     id: int | None = None
+
+
+@dataclass
+class PasswordVault:
+    """One per Telegram user — see bot/service_layer/password_manager_service.py
+    for how these fields are produced/used. `master_password_hash` is an
+    Argon2-encoded string (verification only, via argon2.PasswordHasher) —
+    the master password itself is never stored. `key_salt` is a second,
+    independently-random salt (not secret — salts never are) used to derive
+    the *encryption* key for this user's PasswordEntry rows from the same
+    master password via a raw Argon2 KDF call, kept deliberately separate
+    from the verification hash's own internal salt so the two derived
+    values are cryptographically independent."""
+
+    telegram_id: int
+    master_password_hash: str
+    key_salt: bytes
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+@dataclass
+class PasswordEntry:
+    """One saved credential. `encrypted_password` is Fernet ciphertext —
+    unreadable without the vault's derived key, which is never persisted
+    (see PasswordVault and PasswordManagerService)."""
+
+    telegram_id: int
+    title: str
+    encrypted_password: bytes
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    id: int | None = None
